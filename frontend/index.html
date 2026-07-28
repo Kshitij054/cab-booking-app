@@ -1,0 +1,575 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RideX — Book Your Ride</title>
+  <meta name="description" content="Book cab rides instantly with real-time driver tracking and dynamic pricing." />
+  <link rel="stylesheet" href="style.css" />
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+<div class="app-container" id="app">
+
+  <!-- ════ AUTH SCREEN ════ -->
+  <div id="authScreen" class="auth-screen">
+    <div class="auth-logo">RideX</div>
+    <div class="auth-tagline">Your premium ride, on demand</div>
+
+    <div class="card" style="margin:0">
+      <div class="tabs" style="margin:0 0 16px">
+        <button class="tab active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
+        <button class="tab" id="tabRegister" onclick="switchTab('register')">Sign Up</button>
+      </div>
+
+      <!-- Login Form -->
+      <div id="loginForm">
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input id="loginEmail" class="form-input" type="email" placeholder="demo@user.com" value="demo@user.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input id="loginPassword" class="form-input" type="password" placeholder="••••••••" value="user123" />
+        </div>
+        <button class="btn btn-primary" onclick="login()">Sign In →</button>
+      </div>
+
+      <!-- Register Form -->
+      <div id="registerForm" style="display:none">
+        <div class="form-group">
+          <label class="form-label">Full Name</label>
+          <input id="regName" class="form-input" type="text" placeholder="John Doe" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Phone</label>
+          <input id="regPhone" class="form-input" type="tel" placeholder="9999999999" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input id="regEmail" class="form-input" type="email" placeholder="john@email.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input id="regPassword" class="form-input" type="password" placeholder="••••••••" />
+        </div>
+        <button class="btn btn-primary" onclick="register()">Create Account →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ MAIN APP ════ -->
+  <div id="mainApp" style="display:none">
+    <!-- Header -->
+    <div class="header">
+      <div>
+        <div class="header-logo">RideX</div>
+        <div class="header-sub" id="headerGreeting">Welcome back!</div>
+      </div>
+      <div class="header-user">
+        <div id="headerBalance" style="font-size:12px;color:var(--text-secondary)"></div>
+        <div class="avatar" id="userAvatar">U</div>
+        <button class="btn btn-outline btn-sm" style="width:auto;padding:6px 12px;font-size:12px" onclick="logout()">Out</button>
+      </div>
+    </div>
+
+    <!-- Content tabs -->
+    <div class="tabs">
+      <button class="tab active" id="tabBook" onclick="showTab('book')">🚗 Book</button>
+      <button class="tab" id="tabHistory" onclick="showTab('history')">📋 History</button>
+    </div>
+
+    <!-- ─── BOOK TAB ─── -->
+    <div id="tabBookContent">
+      <!-- Map -->
+      <div class="map-placeholder">
+        <div class="map-icon">🗺️</div>
+        <div class="map-text" id="locationStatus">Fetching your location...</div>
+      </div>
+
+      <!-- Trip form -->
+      <div class="card">
+        <div class="card-title">Where to?</div>
+        <div class="form-group">
+          <label class="form-label">📍 Pickup</label>
+          <input id="pickupAddr" class="form-input" type="text" placeholder="Your current location" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">🏁 Destination</label>
+          <input id="dropAddr" class="form-input" type="text" placeholder="Where are you going?" />
+        </div>
+        <button class="btn btn-outline" onclick="getEstimate()" id="estimateBtn">Get Estimate →</button>
+      </div>
+
+      <!-- Surge Banner -->
+      <div class="surge-banner" id="surgeBanner" style="display:none">
+        <div class="surge-icon">⚡</div>
+        <div>
+          <div class="surge-text" id="surgeText">High demand in your area</div>
+          <div class="surge-sub">Prices are temporarily higher</div>
+        </div>
+      </div>
+
+      <!-- Cab options -->
+      <div id="cabOptionsSection" style="display:none">
+        <div class="section-label">Choose your ride</div>
+        <div class="card" style="padding:12px">
+          <div class="cab-options" id="cabOptions"></div>
+        </div>
+        <div style="margin:0 16px 16px">
+          <button class="btn btn-primary" id="bookBtn" onclick="bookRide()" disabled>Select a ride to book</button>
+        </div>
+      </div>
+
+      <!-- Active trip -->
+      <div id="activeTripSection" style="display:none">
+        <div class="trip-card">
+          <div class="trip-status-label">Status</div>
+          <div class="trip-status-text" id="tripStatusText">🔍 Finding your driver...</div>
+          <div class="trip-route" id="tripRoute"></div>
+        </div>
+        <div id="driverInfoCard" style="display:none" class="driver-card">
+          <div class="driver-avatar" id="driverAvatarLetter">D</div>
+          <div style="flex:1">
+            <div class="driver-name" id="driverNameText">—</div>
+            <div class="driver-rating" id="driverRatingText">⭐ —</div>
+            <div class="driver-phone" id="driverPhoneText">—</div>
+          </div>
+          <div style="text-align:right">
+            <div style="font-size:12px;color:var(--text-secondary)">Estimated</div>
+            <div style="font-size:16px;font-weight:700;color:var(--accent-light)" id="tripPriceText">₹—</div>
+          </div>
+        </div>
+
+        <!-- Invoice on trip complete -->
+        <div id="invoiceSection" style="display:none" class="card">
+          <div class="card-title">🧾 Trip Summary</div>
+          <div id="invoiceRows"></div>
+          <div style="margin-top:16px">
+            <div class="form-group">
+              <label class="form-label">Payment Method</label>
+              <select id="paymentMethod" class="form-select">
+                <option value="CASH">💵 Cash</option>
+                <option value="UPI">📱 UPI</option>
+                <option value="CARD">💳 Card</option>
+              </select>
+            </div>
+            <button class="btn btn-success" onclick="makePayment()">Pay Now</button>
+          </div>
+        </div>
+
+        <!-- Rating -->
+        <div id="ratingSection" style="display:none" class="card">
+          <div class="card-title">⭐ Rate your ride</div>
+          <div style="display:flex;gap:8px;margin-bottom:14px" id="starContainer">
+            <span style="font-size:28px;cursor:pointer" onclick="setRating(1)">☆</span>
+            <span style="font-size:28px;cursor:pointer" onclick="setRating(2)">☆</span>
+            <span style="font-size:28px;cursor:pointer" onclick="setRating(3)">☆</span>
+            <span style="font-size:28px;cursor:pointer" onclick="setRating(4)">☆</span>
+            <span style="font-size:28px;cursor:pointer" onclick="setRating(5)">☆</span>
+          </div>
+          <div class="form-group">
+            <input id="ratingComment" class="form-input" placeholder="Any feedback? (optional)" />
+          </div>
+          <button class="btn btn-primary" onclick="submitRating()">Submit Rating</button>
+        </div>
+
+        <div style="margin:0 16px 16px">
+          <button class="btn btn-danger btn-sm" id="cancelBtn" onclick="cancelBooking()">Cancel Booking</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── HISTORY TAB ─── -->
+    <div id="tabHistoryContent" style="display:none">
+      <div class="section-label">Past Rides</div>
+      <div id="historyList" class="card" style="padding:0;overflow:hidden">
+        <div style="padding:24px;text-align:center;color:var(--text-muted)">Loading history...</div>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let token = localStorage.getItem('token');
+let userId = localStorage.getItem('userId');
+let userName = localStorage.getItem('userName');
+let socket;
+let currentBookingId = null;
+let selectedCabTypeId = null;
+let selectedRating = 0;
+let userLat = 12.9716, userLng = 77.5946; // Default: Bangalore
+let estimates = [];
+
+// ── Init ──
+if (token) showApp();
+
+// ── Auth ──
+function switchTab(tab) {
+  document.getElementById('loginForm').style.display = tab === 'login' ? '' : 'none';
+  document.getElementById('registerForm').style.display = tab === 'register' ? '' : 'none';
+  document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
+  document.getElementById('tabRegister').classList.toggle('active', tab === 'register');
+}
+
+async function login() {
+  const email = document.getElementById('loginEmail').value;
+  const password = document.getElementById('loginPassword').value;
+  try {
+    const res = await fetch(`${API}/api/v1/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, role: 'USER' })
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+    saveAuth(data);
+    showApp();
+  } catch (e) { toast('Connection error', 'error'); }
+}
+
+async function register() {
+  const name = document.getElementById('regName').value;
+  const phone = document.getElementById('regPhone').value;
+  const email = document.getElementById('regEmail').value;
+  const password = document.getElementById('regPassword').value;
+  try {
+    const res = await fetch(`${API}/api/v1/auth/register`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, phone, email, password, role: 'USER' })
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+    saveAuth(data);
+    showApp();
+  } catch (e) { toast('Connection error', 'error'); }
+}
+
+function saveAuth(data) {
+  token = data.token; userId = data.id; userName = data.name;
+  localStorage.setItem('token', token);
+  localStorage.setItem('userId', userId);
+  localStorage.setItem('userName', userName);
+}
+
+function logout() {
+  localStorage.clear(); token = null; userId = null; userName = null;
+  if (socket) socket.disconnect();
+  document.getElementById('authScreen').style.display = '';
+  document.getElementById('mainApp').style.display = 'none';
+  resetBookingUI();
+}
+
+// ── Show App ──
+function showApp() {
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('mainApp').style.display = '';
+  document.getElementById('headerGreeting').textContent = `Hello, ${userName?.split(' ')[0] || 'Rider'}!`;
+  document.getElementById('userAvatar').textContent = (userName || 'U')[0].toUpperCase();
+  initSocket();
+  getUserLocation();
+  loadProfile();
+}
+
+function loadProfile() {
+  fetch(`${API}/api/v1/users/me`, { headers: { Authorization: `Bearer ${token}` } })
+    .then(r => r.json()).then(u => {
+      if (u.outstandingBalance > 0) {
+        document.getElementById('headerBalance').textContent = `Dues: ₹${u.outstandingBalance}`;
+        document.getElementById('headerBalance').style.color = 'var(--danger)';
+      }
+    });
+}
+
+// ── Tabs ──
+function showTab(tab) {
+  document.getElementById('tabBookContent').style.display = tab === 'book' ? '' : 'none';
+  document.getElementById('tabHistoryContent').style.display = tab === 'history' ? '' : 'none';
+  document.getElementById('tabBook').classList.toggle('active', tab === 'book');
+  document.getElementById('tabHistory').classList.toggle('active', tab === 'history');
+  if (tab === 'history') loadHistory();
+}
+
+// ── Location ──
+function getUserLocation() {
+  if ('geolocation' in navigator) {
+    navigator.geolocation.getCurrentPosition(pos => {
+      userLat = pos.coords.latitude;
+      userLng = pos.coords.longitude;
+      document.getElementById('locationStatus').textContent = `📍 ${userLat.toFixed(4)}, ${userLng.toFixed(4)}`;
+      document.getElementById('pickupAddr').value = 'My Current Location';
+    }, () => {
+      document.getElementById('locationStatus').textContent = '📍 Using default: Bangalore';
+    });
+  }
+}
+
+// ── Estimate ──
+async function getEstimate() {
+  const dropAddr = document.getElementById('dropAddr').value;
+  if (!dropAddr) return toast('Enter a destination', 'error');
+
+  // Use simulated drop coords (offset from current)
+  const dropLat = userLat + (Math.random() - 0.5) * 0.05;
+  const dropLng = userLng + (Math.random() - 0.5) * 0.05;
+
+  const btn = document.getElementById('estimateBtn');
+  btn.innerHTML = '<span class="loading"></span> Getting prices...';
+  btn.disabled = true;
+
+  try {
+    const res = await fetch(`${API}/api/v1/cabs/estimate?pickup_lat=${userLat}&pickup_lng=${userLng}&drop_lat=${dropLat}&drop_lng=${dropLng}`, {
+      headers: { Authorization: `Bearer ${token}` }
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+
+    estimates = data.estimates;
+    window.dropLat = dropLat; window.dropLng = dropLng;
+
+    if (data.surgeMultiplier > 1.0) {
+      document.getElementById('surgeBanner').style.display = 'flex';
+      document.getElementById('surgeText').textContent = `${data.surgeMultiplier}x surge pricing active`;
+    } else {
+      document.getElementById('surgeBanner').style.display = 'none';
+    }
+
+    renderCabOptions(data.estimates);
+    document.getElementById('cabOptionsSection').style.display = '';
+  } catch (e) { toast('Failed to get estimates', 'error'); }
+  finally { btn.textContent = 'Refresh →'; btn.disabled = false; }
+}
+
+const CAB_ICONS = { Mini: '🚗', Sedan: '🚙', SUV: '🚐' };
+
+function renderCabOptions(estimates) {
+  const container = document.getElementById('cabOptions');
+  container.innerHTML = estimates.map(e => `
+    <div class="cab-card" id="cab_${e.cabTypeId}" onclick="selectCab('${e.cabTypeId}')">
+      <div class="cab-icon">${CAB_ICONS[e.name] || '🚕'}</div>
+      <div class="cab-info">
+        <div class="cab-name">${e.name}</div>
+        <div class="cab-meta">👥 ${e.capacity} seats &nbsp;•&nbsp; ${e.distanceKm} km &nbsp;•&nbsp; ${e.etaMin} min ETA</div>
+      </div>
+      <div class="cab-price">
+        <div class="cab-price-amount">₹${e.estimatedPrice}</div>
+        ${e.isSurge ? `<div class="cab-price-eta" style="color:var(--warning)">⚡ ${e.surgeMultiplier}x</div>` : `<div class="cab-price-eta">${e.etaMin} min</div>`}
+      </div>
+    </div>
+  `).join('');
+}
+
+function selectCab(cabTypeId) {
+  selectedCabTypeId = cabTypeId;
+  document.querySelectorAll('.cab-card').forEach(c => c.classList.remove('selected'));
+  document.getElementById(`cab_${cabTypeId}`)?.classList.add('selected');
+  const bookBtn = document.getElementById('bookBtn');
+  bookBtn.disabled = false;
+  bookBtn.textContent = 'Confirm Booking →';
+}
+
+// ── Book ──
+async function bookRide() {
+  if (!selectedCabTypeId) return toast('Select a ride type', 'error');
+  const pickupAddr = document.getElementById('pickupAddr').value || 'Pickup Location';
+  const dropAddr = document.getElementById('dropAddr').value || 'Drop Location';
+
+  const bookBtn = document.getElementById('bookBtn');
+  bookBtn.innerHTML = '<span class="loading"></span> Booking...';
+  bookBtn.disabled = true;
+
+  try {
+    const res = await fetch(`${API}/api/v1/bookings`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({
+        cab_type_id: selectedCabTypeId,
+        pickup_lat: userLat, pickup_lng: userLng,
+        drop_lat: window.dropLat, drop_lng: window.dropLng,
+        pickup_address: pickupAddr, drop_address: dropAddr
+      })
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+
+    currentBookingId = data.bookingId;
+    showActiveTrip(pickupAddr, dropAddr, data.estimatedPrice);
+    toast('Looking for a driver...', 'info');
+  } catch (e) { toast('Booking failed', 'error'); }
+  finally { bookBtn.textContent = 'Confirm Booking →'; bookBtn.disabled = false; }
+}
+
+function showActiveTrip(pickupAddr, dropAddr, price) {
+  document.getElementById('cabOptionsSection').style.display = 'none';
+  document.getElementById('activeTripSection').style.display = '';
+  document.getElementById('tripStatusText').textContent = '🔍 Finding your driver...';
+  document.getElementById('tripPriceText').textContent = `₹${price}`;
+  document.getElementById('tripRoute').innerHTML = `
+    <div class="route-row"><div class="route-dot pickup"></div><div class="route-addr">${pickupAddr}</div></div>
+    <div class="route-row"><div class="route-dot drop"></div><div class="route-addr">${dropAddr}</div></div>
+  `;
+  document.getElementById('invoiceSection').style.display = 'none';
+  document.getElementById('ratingSection').style.display = 'none';
+  document.getElementById('cancelBtn').style.display = '';
+}
+
+// ── Cancel ──
+async function cancelBooking() {
+  if (!currentBookingId) return;
+  try {
+    const res = await fetch(`${API}/api/v1/bookings/${currentBookingId}/cancel`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ reason: 'Cancelled by user' })
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+    toast(data.cancellationFee > 0 ? `Cancelled. Fee: ₹${data.cancellationFee}` : 'Booking cancelled', 'info');
+    resetBookingUI();
+  } catch (e) { toast('Cancel failed', 'error'); }
+}
+
+// ── Payment ──
+async function makePayment() {
+  const method = document.getElementById('paymentMethod').value;
+  try {
+    const res = await fetch(`${API}/api/v1/payments`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ booking_id: currentBookingId, method })
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+    if (data.status === 'SUCCESS') {
+      toast('✅ Payment successful!', 'success');
+      document.getElementById('invoiceSection').style.display = 'none';
+      document.getElementById('ratingSection').style.display = '';
+    } else {
+      toast('❌ Payment failed. Try another method.', 'error');
+    }
+  } catch (e) { toast('Payment error', 'error'); }
+}
+
+// ── Rating ──
+function setRating(n) {
+  selectedRating = n;
+  const stars = document.querySelectorAll('#starContainer span');
+  stars.forEach((s, i) => s.textContent = i < n ? '⭐' : '☆');
+}
+
+async function submitRating() {
+  if (!selectedRating) return toast('Please select a rating', 'error');
+  const comment = document.getElementById('ratingComment').value;
+  try {
+    const res = await fetch(`${API}/api/v1/ratings`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ booking_id: currentBookingId, score: selectedRating, comment })
+    });
+    if (!res.ok) { const d = await res.json(); return toast(d.error, 'error'); }
+    toast('🙏 Thanks for your rating!', 'success');
+    setTimeout(() => resetBookingUI(), 1500);
+  } catch (e) { toast('Rating failed', 'error'); }
+}
+
+function resetBookingUI() {
+  currentBookingId = null; selectedCabTypeId = null; selectedRating = 0;
+  document.getElementById('activeTripSection').style.display = 'none';
+  document.getElementById('cabOptionsSection').style.display = 'none';
+  document.getElementById('surgeBanner').style.display = 'none';
+  document.getElementById('dropAddr').value = '';
+  document.getElementById('estimateBtn').textContent = 'Get Estimate →';
+  loadProfile();
+}
+
+// ── History ──
+async function loadHistory() {
+  const container = document.getElementById('historyList');
+  container.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted)"><span class="loading"></span></div>';
+  try {
+    const res = await fetch(`${API}/api/v1/bookings/history`, { headers: { Authorization: `Bearer ${token}` } });
+    const bookings = await res.json();
+    if (!bookings.length) { container.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted)">No rides yet. Book your first ride!</div>'; return; }
+    container.innerHTML = bookings.map(b => `
+      <div class="history-item">
+        <div class="history-icon">${getStatusIcon(b.status)}</div>
+        <div class="history-meta">
+          <div class="history-route">${b.pickupAddress} → ${b.dropAddress}</div>
+          <div class="history-date">${new Date(b.createdAt).toLocaleString()}</div>
+          <span class="badge ${getStatusBadge(b.status)}">${b.status}</span>
+        </div>
+        <div class="history-price">₹${b.estimatedPrice?.toFixed(0) || '—'}</div>
+      </div>
+    `).join('');
+  } catch (e) { container.innerHTML = '<div style="padding:24px;text-align:center;color:var(--danger)">Failed to load history</div>'; }
+}
+
+function getStatusIcon(s) {
+  const m = { COMPLETED: '✅', SEARCHING: '🔍', ACCEPTED: '🚗', ARRIVED: '📍', IN_PROGRESS: '🛣️', CANCELLED_BY_USER: '❌', CANCELLED_BY_DRIVER: '⚠️' };
+  return m[s] || '🚕';
+}
+function getStatusBadge(s) {
+  if (s === 'COMPLETED') return 'badge-success';
+  if (['CANCELLED_BY_USER','CANCELLED_BY_DRIVER'].includes(s)) return 'badge-danger';
+  if (s === 'IN_PROGRESS') return 'badge-warning';
+  return 'badge-primary';
+}
+
+// ── Socket.IO ──
+function initSocket() {
+  socket = io();
+  socket.emit('register', { userId, role: 'USER' });
+
+  socket.on('driver_assigned', ({ driver }) => {
+    document.getElementById('tripStatusText').textContent = '🚗 Driver on the way!';
+    document.getElementById('driverInfoCard').style.display = 'flex';
+    document.getElementById('driverNameText').textContent = driver.name;
+    document.getElementById('driverRatingText').textContent = `⭐ ${driver.avgRating}`;
+    document.getElementById('driverPhoneText').textContent = `📞 ${driver.phone}`;
+    document.getElementById('driverAvatarLetter').textContent = driver.name[0].toUpperCase();
+    toast('Driver found! Heading to you.', 'success');
+  });
+
+  socket.on('booking_status_update', ({ status }) => {
+    const msgs = { ARRIVED: '📍 Driver has arrived!', IN_PROGRESS: '🛣️ Trip in progress!', COMPLETED: '✅ Trip completed!' };
+    document.getElementById('tripStatusText').textContent = msgs[status] || status;
+    toast(msgs[status] || `Status: ${status}`, 'info');
+    if (status === 'COMPLETED') {
+      document.getElementById('cancelBtn').style.display = 'none';
+      loadInvoice();
+    }
+  });
+
+  socket.on('booking_cancelled', ({ reason }) => {
+    toast(`Driver cancelled: ${reason || 'Looking for another driver...'}`, 'error');
+    document.getElementById('tripStatusText').textContent = '🔍 Re-matching you with another driver...';
+    document.getElementById('driverInfoCard').style.display = 'none';
+  });
+
+  socket.on('driver_location', ({ lat, lng }) => {
+    document.getElementById('locationStatus').textContent = `🚗 Driver at ${lat.toFixed(4)}, ${lng.toFixed(4)}`;
+  });
+}
+
+async function loadInvoice() {
+  const res = await fetch(`${API}/api/v1/invoices/${currentBookingId}`, { headers: { Authorization: `Bearer ${token}` } });
+  const inv = await res.json();
+  if (inv.id) {
+    document.getElementById('invoiceSection').style.display = '';
+    document.getElementById('invoiceRows').innerHTML = `
+      <div class="invoice-row"><span class="invoice-label">Base Fare</span><span>₹${inv.baseFare?.toFixed(2)}</span></div>
+      <div class="invoice-row"><span class="invoice-label">Distance Fare</span><span>₹${inv.distanceFare?.toFixed(2)}</span></div>
+      <div class="invoice-row"><span class="invoice-label">Time Fare</span><span>₹${inv.timeFare?.toFixed(2)}</span></div>
+      ${inv.surgeAmount > 0 ? `<div class="invoice-row"><span class="invoice-label">⚡ Surge</span><span style="color:var(--warning)">+₹${inv.surgeAmount?.toFixed(2)}</span></div>` : ''}
+      <div class="invoice-row"><span>Total</span><span style="color:var(--success)">₹${inv.totalAmount?.toFixed(2)}</span></div>
+    `;
+  }
+}
+
+// ── Toast ──
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+</script>
+</body>
+</html>

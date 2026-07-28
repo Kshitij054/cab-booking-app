@@ -1,0 +1,449 @@
+<!DOCTYPE html>
+<html lang="en">
+<head>
+  <meta charset="UTF-8" />
+  <meta name="viewport" content="width=device-width, initial-scale=1.0" />
+  <title>RideX Driver — Dashboard</title>
+  <meta name="description" content="Driver dashboard for managing rides, status, and earnings." />
+  <link rel="stylesheet" href="style.css" />
+  <script src="/socket.io/socket.io.js"></script>
+</head>
+<body>
+<div class="app-container" id="app">
+
+  <!-- ════ AUTH SCREEN ════ -->
+  <div id="authScreen" class="auth-screen">
+    <div class="auth-logo">RideX</div>
+    <div class="auth-tagline">Driver Portal</div>
+
+    <div class="card" style="margin:0">
+      <div class="tabs" style="margin:0 0 16px">
+        <button class="tab active" id="tabLogin" onclick="switchTab('login')">Sign In</button>
+        <button class="tab" id="tabRegister" onclick="switchTab('register')">Sign Up</button>
+      </div>
+
+      <div id="loginForm">
+        <div class="form-group">
+          <label class="form-label">Email</label>
+          <input id="loginEmail" class="form-input" type="email" placeholder="ravi@driver.com" value="ravi@driver.com" />
+        </div>
+        <div class="form-group">
+          <label class="form-label">Password</label>
+          <input id="loginPassword" class="form-input" type="password" placeholder="••••••••" value="driver123" />
+        </div>
+        <button class="btn btn-primary" onclick="login()">Sign In →</button>
+        <div style="text-align:center;margin-top:12px;font-size:12px;color:var(--text-secondary)">
+          Demo: ravi@driver.com / driver123
+        </div>
+      </div>
+
+      <div id="registerForm" style="display:none">
+        <div class="form-group"><label class="form-label">Full Name</label><input id="regName" class="form-input" type="text" placeholder="Your Name" /></div>
+        <div class="form-group"><label class="form-label">Phone</label><input id="regPhone" class="form-input" type="tel" placeholder="9999999999" /></div>
+        <div class="form-group"><label class="form-label">Email</label><input id="regEmail" class="form-input" type="email" placeholder="you@email.com" /></div>
+        <div class="form-group"><label class="form-label">Password</label><input id="regPassword" class="form-input" type="password" placeholder="••••••••" /></div>
+        <button class="btn btn-primary" onclick="register()">Create Driver Account →</button>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ MAIN APP ════ -->
+  <div id="mainApp" style="display:none">
+    <div class="header">
+      <div>
+        <div class="header-logo">RideX 🚗</div>
+        <div class="header-sub" id="headerGreeting">Driver Dashboard</div>
+      </div>
+      <div class="header-user">
+        <div class="avatar" id="driverAvatarHeader">D</div>
+        <button class="btn btn-outline btn-sm" style="width:auto;padding:6px 12px;font-size:12px" onclick="logout()">Out</button>
+      </div>
+    </div>
+
+    <!-- Tabs -->
+    <div class="tabs">
+      <button class="tab active" id="tabDash" onclick="showTab('dash')">🏠 Dashboard</button>
+      <button class="tab" id="tabHistory" onclick="showTab('history')">📋 History</button>
+    </div>
+
+    <!-- ─── DASHBOARD TAB ─── -->
+    <div id="tabDashContent">
+      <!-- Online Toggle -->
+      <div class="card">
+        <div class="toggle-wrap">
+          <div>
+            <div style="font-weight:700;font-size:16px">Go Online</div>
+            <div style="font-size:12px;color:var(--text-secondary);margin-top:4px" id="statusLabel">You are offline</div>
+          </div>
+          <label class="toggle">
+            <input type="checkbox" id="onlineToggle" onchange="toggleOnline(this.checked)" />
+            <span class="toggle-slider"></span>
+          </label>
+        </div>
+        <div style="display:flex;align-items:center;gap:8px;margin-top:12px">
+          <div class="status-dot offline" id="statusDot"></div>
+          <span style="font-size:13px;color:var(--text-secondary)" id="statusText">Offline — not receiving rides</span>
+        </div>
+      </div>
+
+      <!-- Earnings -->
+      <div class="section-label">Today's Summary</div>
+      <div class="card">
+        <div class="earnings-grid">
+          <div class="earnings-tile">
+            <div class="earnings-value" id="totalEarnings">₹0</div>
+            <div class="earnings-label">Total Earnings</div>
+          </div>
+          <div class="earnings-tile">
+            <div class="earnings-value" style="color:var(--warning)" id="avgRating">5.0 ⭐</div>
+            <div class="earnings-label">Avg Rating</div>
+          </div>
+        </div>
+      </div>
+
+      <!-- Vehicle Info -->
+      <div class="section-label">Your Vehicle</div>
+      <div class="card" id="vehicleCard">
+        <div style="color:var(--text-muted);font-size:14px">Loading vehicle info...</div>
+      </div>
+
+      <!-- Current Trip Status -->
+      <div id="currentTripSection" style="display:none">
+        <div class="section-label">Current Trip</div>
+        <div class="trip-card">
+          <div class="trip-status-label">Status</div>
+          <div class="trip-status-text" id="currentTripStatus">—</div>
+          <div class="trip-route" id="currentTripRoute"></div>
+        </div>
+        <div class="card" style="padding:12px">
+          <div style="font-size:13px;color:var(--text-secondary);margin-bottom:10px">Advance trip state:</div>
+          <div style="display:grid;grid-template-columns:1fr 1fr;gap:8px">
+            <button class="btn btn-outline btn-sm" onclick="updateStatus('ARRIVED')">📍 Arrived</button>
+            <button class="btn btn-outline btn-sm" onclick="updateStatus('IN_PROGRESS')">🛣️ Start Trip</button>
+          </div>
+          <button class="btn btn-success" style="margin-top:8px" onclick="updateStatus('COMPLETED')">✅ Complete Trip</button>
+          <button class="btn btn-danger btn-sm" style="margin-top:8px" onclick="cancelCurrentRide()">Cancel Ride</button>
+        </div>
+      </div>
+    </div>
+
+    <!-- ─── HISTORY TAB ─── -->
+    <div id="tabHistoryContent" style="display:none">
+      <div class="section-label">Past Rides</div>
+      <div id="historyList" class="card" style="padding:0;overflow:hidden">
+        <div style="padding:24px;text-align:center;color:var(--text-muted)">Loading...</div>
+      </div>
+    </div>
+  </div>
+
+  <!-- ════ RIDE REQUEST POPUP ════ -->
+  <div id="ridePopup" class="ride-popup" style="display:none">
+    <div class="ride-popup-inner">
+      <div style="display:flex;justify-content:space-between;align-items:center;margin-bottom:8px">
+        <div class="ride-popup-title">🚗 New Ride Request!</div>
+        <div id="countdown" style="font-size:22px;font-weight:800;color:var(--danger)">15</div>
+      </div>
+      <div class="ride-popup-price" id="popupPrice">₹—</div>
+      <div class="ride-popup-route">
+        <div class="route-row" style="margin-bottom:8px"><div class="route-dot pickup" style="width:10px;height:10px;border-radius:50%;background:var(--success);flex-shrink:0"></div><div style="font-size:14px;margin-left:12px" id="popupPickup">—</div></div>
+        <div class="route-row"><div class="route-dot" style="width:10px;height:10px;border-radius:50%;background:var(--danger);flex-shrink:0"></div><div style="font-size:14px;margin-left:12px" id="popupDrop">—</div></div>
+      </div>
+      <div class="popup-actions">
+        <button class="btn btn-danger" onclick="respondToRide(false)">✗ Decline</button>
+        <button class="btn btn-success" onclick="respondToRide(true)">✓ Accept</button>
+      </div>
+    </div>
+  </div>
+</div>
+
+<script>
+const API = '';
+let token = localStorage.getItem('driverToken');
+let driverId = localStorage.getItem('driverId');
+let driverName = localStorage.getItem('driverName');
+let socket;
+let currentBookingId = null;
+let countdownInterval = null;
+let locationInterval = null;
+let driverLat = 12.9716, driverLng = 77.5946;
+
+if (token) showApp();
+
+function switchTab(tab) {
+  document.getElementById('loginForm').style.display = tab === 'login' ? '' : 'none';
+  document.getElementById('registerForm').style.display = tab === 'register' ? '' : 'none';
+  document.getElementById('tabLogin').classList.toggle('active', tab === 'login');
+  document.getElementById('tabRegister').classList.toggle('active', tab === 'register');
+}
+
+async function login() {
+  const email = document.getElementById('loginEmail').value;
+  const password = document.getElementById('loginPassword').value;
+  try {
+    const res = await fetch(`${API}/api/v1/auth/login`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ email, password, role: 'DRIVER' })
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+    saveAuth(data); showApp();
+  } catch (e) { toast('Connection error', 'error'); }
+}
+
+async function register() {
+  const name = document.getElementById('regName').value;
+  const phone = document.getElementById('regPhone').value;
+  const email = document.getElementById('regEmail').value;
+  const password = document.getElementById('regPassword').value;
+  try {
+    const res = await fetch(`${API}/api/v1/auth/register`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json' },
+      body: JSON.stringify({ name, phone, email, password, role: 'DRIVER' })
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+    saveAuth(data); showApp();
+  } catch (e) { toast('Connection error', 'error'); }
+}
+
+function saveAuth(data) {
+  token = data.token; driverId = data.id; driverName = data.name;
+  localStorage.setItem('driverToken', token);
+  localStorage.setItem('driverId', driverId);
+  localStorage.setItem('driverName', driverName);
+}
+
+function logout() {
+  localStorage.removeItem('driverToken');
+  localStorage.removeItem('driverId');
+  localStorage.removeItem('driverName');
+  if (socket) socket.disconnect();
+  if (locationInterval) clearInterval(locationInterval);
+  document.getElementById('authScreen').style.display = '';
+  document.getElementById('mainApp').style.display = 'none';
+}
+
+function showApp() {
+  document.getElementById('authScreen').style.display = 'none';
+  document.getElementById('mainApp').style.display = '';
+  document.getElementById('headerGreeting').textContent = `${driverName?.split(' ')[0] || 'Driver'}'s Dashboard`;
+  document.getElementById('driverAvatarHeader').textContent = (driverName || 'D')[0].toUpperCase();
+  initSocket();
+  loadDriverProfile();
+  startLocationUpdates();
+}
+
+function showTab(tab) {
+  document.getElementById('tabDashContent').style.display = tab === 'dash' ? '' : 'none';
+  document.getElementById('tabHistoryContent').style.display = tab === 'history' ? '' : 'none';
+  document.getElementById('tabDash').classList.toggle('active', tab === 'dash');
+  document.getElementById('tabHistory').classList.toggle('active', tab === 'history');
+  if (tab === 'history') loadHistory();
+}
+
+async function loadDriverProfile() {
+  try {
+    const res = await fetch(`${API}/api/v1/drivers/me`, { headers: { Authorization: `Bearer ${token}` } });
+    const d = await res.json();
+    if (!d.id) return;
+    document.getElementById('totalEarnings').textContent = `₹${d.totalEarnings?.toFixed(0) || 0}`;
+    document.getElementById('avgRating').textContent = `${d.avgRating || 5.0} ⭐`;
+
+    if (d.vehicle) {
+      document.getElementById('vehicleCard').innerHTML = `
+        <div style="display:flex;align-items:center;gap:14px">
+          <div style="font-size:36px">🚗</div>
+          <div>
+            <div style="font-weight:700;font-size:16px">${d.vehicle.make} ${d.vehicle.model}</div>
+            <div style="font-size:13px;color:var(--text-secondary);margin-top:2px">🎨 ${d.vehicle.color || '—'}</div>
+            <div style="font-size:13px;color:var(--text-secondary)">🔢 ${d.vehicle.licensePlate}</div>
+          </div>
+          <div style="margin-left:auto">
+            <span class="badge badge-primary">${d.vehicle?.cabType?.name || '—'}</span>
+          </div>
+        </div>
+      `;
+    } else {
+      document.getElementById('vehicleCard').innerHTML = '<div style="color:var(--text-muted);font-size:14px">No vehicle assigned</div>';
+    }
+  } catch (e) { console.error(e); }
+}
+
+async function toggleOnline(isOnline) {
+  const status = isOnline ? 'AVAILABLE' : 'OFFLINE';
+  try {
+    await fetch(`${API}/api/v1/drivers/me/status`, {
+      method: 'PATCH', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ status })
+    });
+    const dot = document.getElementById('statusDot');
+    const label = document.getElementById('statusLabel');
+    const text = document.getElementById('statusText');
+    if (isOnline) {
+      dot.className = 'status-dot online';
+      label.textContent = 'You are online';
+      text.textContent = '✅ Online — ready to receive rides';
+      toast('You are now online!', 'success');
+    } else {
+      dot.className = 'status-dot offline';
+      label.textContent = 'You are offline';
+      text.textContent = 'Offline — not receiving rides';
+      toast('You are now offline', 'info');
+    }
+  } catch (e) { toast('Status update failed', 'error'); }
+}
+
+async function updateStatus(status) {
+  if (!currentBookingId) return toast('No active booking', 'error');
+  try {
+    const res = await fetch(`${API}/api/v1/bookings/${currentBookingId}/status`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ status })
+    });
+    const data = await res.json();
+    if (!res.ok) return toast(data.error, 'error');
+    document.getElementById('currentTripStatus').textContent = statusLabel(status);
+    toast(`Status: ${status}`, 'info');
+    if (status === 'COMPLETED') {
+      currentBookingId = null;
+      document.getElementById('currentTripSection').style.display = 'none';
+      loadDriverProfile();
+      toast('🎉 Trip completed! Great work.', 'success');
+    }
+  } catch (e) { toast('Failed to update status', 'error'); }
+}
+
+async function cancelCurrentRide() {
+  if (!currentBookingId) return;
+  try {
+    await fetch(`${API}/api/v1/bookings/${currentBookingId}/cancel`, {
+      method: 'POST', headers: { 'Content-Type': 'application/json', Authorization: `Bearer ${token}` },
+      body: JSON.stringify({ reason: 'Driver cancelled' })
+    });
+    currentBookingId = null;
+    document.getElementById('currentTripSection').style.display = 'none';
+    toast('Booking cancelled. You are now available.', 'info');
+  } catch (e) { toast('Cancel failed', 'error'); }
+}
+
+function statusLabel(s) {
+  const m = { ACCEPTED: '🚗 Heading to pickup', ARRIVED: '📍 Arrived at pickup', IN_PROGRESS: '🛣️ Trip in progress', COMPLETED: '✅ Completed' };
+  return m[s] || s;
+}
+
+function respondToRide(accept) {
+  if (countdownInterval) { clearInterval(countdownInterval); countdownInterval = null; }
+  document.getElementById('ridePopup').style.display = 'none';
+  const bookingId = document.getElementById('ridePopup').dataset.bookingId;
+
+  const url = accept ? `/api/v1/bookings/${bookingId}/accept` : `/api/v1/bookings/${bookingId}/decline`;
+  fetch(url, { method: 'POST', headers: { Authorization: `Bearer ${token}` } })
+    .then(r => r.json()).then(d => {
+      if (accept) {
+        currentBookingId = bookingId;
+        document.getElementById('currentTripSection').style.display = '';
+        document.getElementById('currentTripStatus').textContent = '🚗 Heading to pickup';
+        toast('Ride accepted! Head to pickup.', 'success');
+      } else {
+        toast('Declined. Waiting for next ride.', 'info');
+      }
+    }).catch(e => toast('Response failed', 'error'));
+}
+
+function showRidePopup(data) {
+  const popup = document.getElementById('ridePopup');
+  popup.dataset.bookingId = data.bookingId;
+  document.getElementById('popupPrice').textContent = `₹${data.estimatedPrice}`;
+  document.getElementById('popupPickup').textContent = data.pickupAddress || `${data.pickupLat?.toFixed(4)}, ${data.pickupLng?.toFixed(4)}`;
+  document.getElementById('popupDrop').textContent = data.dropAddress || `${data.dropLat?.toFixed(4)}, ${data.dropLng?.toFixed(4)}`;
+  popup.style.display = 'flex';
+
+  // Set ride route on main card for after acceptance
+  document.getElementById('currentTripRoute').innerHTML = `
+    <div class="route-row"><div class="route-dot pickup"></div><div class="route-addr">${data.pickupAddress || 'Pickup'}</div></div>
+    <div class="route-row"><div class="route-dot drop"></div><div class="route-addr">${data.dropAddress || 'Drop'}</div></div>
+  `;
+
+  let secs = 15;
+  document.getElementById('countdown').textContent = secs;
+  if (countdownInterval) clearInterval(countdownInterval);
+  countdownInterval = setInterval(() => {
+    secs--;
+    document.getElementById('countdown').textContent = secs;
+    if (secs <= 0) {
+      clearInterval(countdownInterval);
+      popup.style.display = 'none';
+      toast('Request timed out', 'error');
+      fetch(`/api/v1/bookings/${data.bookingId}/decline`, { method: 'POST', headers: { Authorization: `Bearer ${token}` } });
+    }
+  }, 1000);
+}
+
+function startLocationUpdates() {
+  if ('geolocation' in navigator) {
+    navigator.geolocation.getCurrentPosition(pos => {
+      driverLat = pos.coords.latitude;
+      driverLng = pos.coords.longitude;
+    });
+  }
+  locationInterval = setInterval(() => {
+    // Simulate slight movement
+    driverLat += (Math.random() - 0.5) * 0.0005;
+    driverLng += (Math.random() - 0.5) * 0.0005;
+    if (socket?.connected) {
+      socket.emit('driver_location_update', { driverId, lat: driverLat, lng: driverLng });
+    }
+  }, 4000);
+}
+
+function initSocket() {
+  socket = io();
+  socket.emit('register', { userId: driverId, role: 'DRIVER' });
+
+  socket.on('ride_request', (data) => {
+    showRidePopup(data);
+    toast('🔔 New ride request!', 'info');
+  });
+}
+
+async function loadHistory() {
+  const container = document.getElementById('historyList');
+  container.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted)"><span class="loading"></span></div>';
+  try {
+    const res = await fetch(`${API}/api/v1/bookings/history`, { headers: { Authorization: `Bearer ${token}` } });
+    const bookings = await res.json();
+    if (!bookings.length) { container.innerHTML = '<div style="padding:24px;text-align:center;color:var(--text-muted)">No rides yet</div>'; return; }
+    container.innerHTML = bookings.map(b => `
+      <div class="history-item">
+        <div class="history-icon">${getStatusIcon(b.status)}</div>
+        <div class="history-meta">
+          <div class="history-route">${b.pickupAddress} → ${b.dropAddress}</div>
+          <div class="history-date">${new Date(b.createdAt).toLocaleString()}</div>
+          <span class="badge ${getStatusBadge(b.status)}">${b.status}</span>
+        </div>
+        <div class="history-price">₹${b.estimatedPrice?.toFixed(0) || '—'}</div>
+      </div>
+    `).join('');
+  } catch (e) { container.innerHTML = '<div style="padding:24px;text-align:center;color:var(--danger)">Failed to load</div>'; }
+}
+
+function getStatusIcon(s) {
+  const m = { COMPLETED:'✅', SEARCHING:'🔍', ACCEPTED:'🚗', ARRIVED:'📍', IN_PROGRESS:'🛣️', CANCELLED_BY_USER:'❌', CANCELLED_BY_DRIVER:'⚠️' };
+  return m[s] || '🚕';
+}
+function getStatusBadge(s) {
+  if (s === 'COMPLETED') return 'badge-success';
+  if (['CANCELLED_BY_USER','CANCELLED_BY_DRIVER'].includes(s)) return 'badge-danger';
+  return 'badge-primary';
+}
+
+function toast(msg, type = 'info') {
+  const el = document.createElement('div');
+  el.className = `toast ${type}`;
+  el.textContent = msg;
+  document.body.appendChild(el);
+  setTimeout(() => el.remove(), 3200);
+}
+</script>
+</body>
+</html>
